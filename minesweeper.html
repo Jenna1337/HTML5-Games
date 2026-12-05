@@ -926,9 +926,10 @@ function minemouseenter(evt){
 		return false;
 	if(!gameactive || faceselected)return;
 	var i = evt.target.i;
-	if((evt.buttons&(BUTTONS_MASK_LEFT|BUTTONS_MASK_MIDDLE))>0){
+	let evtbttns = evt.buttons & 7;
+	if((evtbttns&(BUTTONS_MASK_LEFT|BUTTONS_MASK_MIDDLE))>0){
 		setmousedown(i,true);
-		if((evt.buttons&(BUTTONS_MASK_RIGHT|BUTTONS_MASK_MIDDLE))>0){
+		if((evtbttns&(BUTTONS_MASK_RIGHT|BUTTONS_MASK_MIDDLE))>0){
 			iterateneighbors(i,(i1)=>{
 				setmousedown(i1,true);
 			});
@@ -943,9 +944,10 @@ function minemouseleave(evt){
 		return false;
 	if(!gameactive)return;
 	var i = evt.target.i;
-	if((evt.buttons&(BUTTONS_MASK_LEFT|BUTTONS_MASK_MIDDLE))>0){
+	let evtbttns = evt.buttons & 7;
+	if((evtbttns&(BUTTONS_MASK_LEFT|BUTTONS_MASK_MIDDLE))>0){
 		setmousedown(i,false);
-		if((evt.buttons&(BUTTONS_MASK_RIGHT|BUTTONS_MASK_MIDDLE))>0){
+		if((evtbttns&(BUTTONS_MASK_RIGHT|BUTTONS_MASK_MIDDLE))>0){
 			setmousedownblock(i,false);
 		}
 	}
@@ -981,6 +983,7 @@ const BUTTON_LEFT = 0, BUTTON_MIDDLE = 1, BUTTON_RIGHT = 2,
 	BUTTONS_MASK_LEFT = 1, BUTTONS_MASK_RIGHT = 2, BUTTONS_MASK_MIDDLE = 4;
 var faceselected = false, clickprotected, somethingwasflagged = false;
 var previousface="FACE_SMILE_UP", primaryprevioustarget;
+var chording = false;
 /*
 When a mouse button is pressed down or the user is touching the screen
 */
@@ -990,15 +993,16 @@ function minemousedown(evt,pointerId=0){
 	if(!menubars.active)
 		return;
 	activepointer.id = pointerId;
+	let evtbttns = evt.buttons & 7;
 	if(evt.button==BUTTON_LEFT && evt.target==face){
 			faceselected = true;
 			setface("FACE_SMILE_DOWN");
 	}else if(gameactive && !faceselected){
-		if(evt.buttons!=BUTTONS_MASK_RIGHT)
+		if(evtbttns!=BUTTONS_MASK_RIGHT)
 			setface("FACE_MOUTH_OPEN");
 		var i = evt.target.i;
 		if(isvalidlocation(i)){
-			switch(evt.buttons){
+			switch(evtbttns){
 				case 0:
 					break;
 				case BUTTONS_MASK_LEFT:
@@ -1010,8 +1014,12 @@ function minemousedown(evt,pointerId=0){
 						somethingwasflagged = true;
 					}
 					break;
-				default:
+				case BUTTONS_MASK_MIDDLE:
+				case BUTTONS_MASK_LEFT|BUTTONS_MASK_RIGHT:
+					chording = true;
 					setmousedownblock(i,true);
+					break;
+				default:
 					break;
 			}
 		}
@@ -1027,7 +1035,8 @@ function minemouseup(evt, pointerId=0, mouseeventoverride = false){
 		return;
 	if(!menubars.active)
 		return;
-	if(evt.buttons==0)
+	let evtbttns = evt.buttons & 7;
+	if(evtbttns==0)
 		activepointer.id = -1;
 	if(evt.button==BUTTON_RIGHT && somethingwasflagged)
 		somethingwasflagged=false;
@@ -1040,7 +1049,27 @@ function minemouseup(evt, pointerId=0, mouseeventoverride = false){
 		setface("FACE_SMILE_UP");
 		var i = evt.target.i;
 		if(isvalidlocation(i)){
-			if(evt.button==BUTTON_LEFT && evt.buttons==0
+			if (chording)
+			{
+				if (evtbttns == 0){
+					chording = false;
+				}
+				
+				let val = Number(getcellvalue(evt.target));
+				if(val > 0){
+					let flags = 0;
+					iterateneighbors(i, (i1=>{
+						if(getcellvalue(cells[i1])=="FLAG"){
+							flags += 1;
+						}
+					}));
+					if(flags == val)
+					{
+						iterateneighbors(i, (i1=>toshow.push(i1)));
+						show();
+					}
+				}
+			}else if(evt.button==BUTTON_LEFT && evtbttns==0
 					&& !evt.target.showing && getcellvalue(evt.target)!="FLAG"){
 				if(clickprotected){
 					clickprotected = false;
@@ -1066,13 +1095,15 @@ function minemouseup(evt, pointerId=0, mouseeventoverride = false){
 				show();
 			}
 			setmousedownblock(i,false);
-			if(!mouseeventoverride && (evt.buttons&(BUTTONS_MASK_LEFT|BUTTONS_MASK_MIDDLE))>0){
+			if(!mouseeventoverride && (evtbttns&(BUTTONS_MASK_LEFT|BUTTONS_MASK_MIDDLE))>0){
 				setface("FACE_MOUTH_OPEN");
 				setmousedown(i,true);
-				if((evt.buttons&(BUTTONS_MASK_RIGHT|BUTTONS_MASK_MIDDLE))>0){
+				if((evtbttns&(BUTTONS_MASK_RIGHT|BUTTONS_MASK_MIDDLE))>0){
 					setmousedownblock(i,true);
 				}
 			}
+		}else{
+			chording = false;
 		}
 	}else if(gameactive && primaryprevioustarget==face
 			&& evt.button==BUTTON_MIDDLE && evt.buttons==0){
